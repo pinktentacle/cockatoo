@@ -1,13 +1,13 @@
-// Engine_Parrot — a parrot that learns what it hears and sews it back.
+// Engine_Cockatoo — a cockatoo that learns what it hears and sews it back.
 //
 // What the teacher plays (the microphone, a whistler, a piano, a drummer,
-// the sounds of the house) goes into the parrot's memory: sixteen seconds
-// of tape. When the parrot talks, Concat2 speaks (concatenative synthesis
+// the sounds of the house) goes into the cockatoo's memory: sixteen seconds
+// of tape. When the cockatoo talks, Concat2 speaks (concatenative synthesis
 // by Nick Collins, in sc3-plugins): a guide sound is cut into frames of
 // 256 samples; each frame's loudness, zero crossings, brightness and
 // spectral tilt are compared with every frame of the memory, and the
 // closest is played from there for a while, then the next is chosen. The
-// guide is the memory itself when the parrot recites, so it repeats what
+// guide is the memory itself when the cockatoo recites, so it repeats what
 // it heard, more or less faithfully; or the teacher as they play, so it
 // sings along with pieces of what it knows.
 //
@@ -20,7 +20,7 @@
 // So the store is always the memory, and a lesson can be recited as soon
 // as it ends.
 //
-//   lesson(pos)                    the head goes to pos (s) and the parrot listens
+//   lesson(pos)                    the head goes to pos (s) and the cockatoo listens
 //   occ(map)                       which of the 320 slots of a twentieth of a second hold a lesson
 //                                  ("0"/"1" each): the head goes round only those
 //   teach(on)                      0: it stops listening
@@ -38,11 +38,11 @@
 //   piano(freq, vel, dur)
 //   drum(i, vel)                   the 808: 1 BD 2 SD 3 CH 4 OH 5 CP 6 LT 7 MT 8 HT 9 RS 10 CB
 //   house(kind, x)                 1 the telephone 2 the doorbell 3 the microwave 4 the kettle 5 the door
-//   beak(x), pitch(semitones), teacher_level(x), parrot_level(x), room(x), level(x)
+//   beak(x), pitch(semitones), teacher_level(x), cockatoo_level(x), room(x), level(x)
 //
 //   polls: in_amp, voice_amp, head (s), echo (s), sent together 20 times a second
 
-Engine_Parrot : CroneEngine {
+Engine_Cockatoo : CroneEngine {
 	classvar <seconds = 16, <echoSeconds = 8;
 	classvar <slots = 320;
 	var mem, echo, imap, occ, nxt, kit, teachBus, ctlBus, voiceBus, grp, grpT, grpS, core, mix, whistler, osc, polls, frames, sr;
@@ -68,7 +68,7 @@ Engine_Parrot : CroneEngine {
 		ctlBus = Bus.audio(s, 1);
 		voiceBus = Bus.audio(s, 1);
 
-		SynthDef(\parrot_core, {
+		SynthDef(\cockatoo_core, {
 			var n = \frames.ir(768000), store = \store.ir(16), sf = \slotframes.ir(2400);
 			var mem = \mem.ir(0), imap = \imap.ir(0), sr = SampleRate.ir;
 			var src = In.ar(\tin.ir(0)) + (SoundIn.ar(0) * \micgain.kr(2).lag(0.1) * \mic.kr(0).lag(0.05));
@@ -104,7 +104,7 @@ Engine_Parrot : CroneEngine {
 			guide = In.ar(\cin.ir(0)) + (src * \along.kr(0).lag(0.05));
 			voice = Concat2.ar(guide, feed, store, seekstart, seekdur, \mlen.kr(0.06), 0,
 				\zcrw.kr(150), \lmsw.kr(1), \scw.kr(8), \stw.kr(0.5), \rand.kr(0), \thresh.kr(0.004));
-			SendReply.kr(Impulse.kr(20), '/parrot/state', [
+			SendReply.kr(Impulse.kr(20), '/cockatoo/state', [
 				Amplitude.kr(src, 0.005, 0.12), Amplitude.kr(voice, 0.005, 0.1),
 				A2K.kr(p) / sr, A2K.kr(e) / sr]);
 			Out.ar(\vout.ir(0), voice);
@@ -114,7 +114,7 @@ Engine_Parrot : CroneEngine {
 		// seconds of it in span / tempo, stretched by Warp1 when it is not
 		// at its own pace so that its pitch (which Concat2 matches) stays;
 		// transposed, it asks for higher or lower pieces
-		SynthDef(\parrot_say, {
+		SynthDef(\cockatoo_say, {
 			var buf = \buf.ir(0), span = \span.ir(1), tempo = \tempo.ir(1), start = \pos.ir(0);
 			var dur = span / tempo;
 			var tr = \transpose.ir(1) * (1 + (LFNoise2.kr(3) * \wob.ir(0)));
@@ -127,10 +127,10 @@ Engine_Parrot : CroneEngine {
 			Out.ar(\out.ir(0), Select.ar(bent, [direct, warp]) * env * off * \amp.ir(1));
 		}).add;
 
-		// the room: the teacher on the left, the parrot on the right. The
-		// beak narrows the parrot's voice to the band a bird's syrinx and
+		// the room: the teacher on the left, the cockatoo on the right. The
+		// beak narrows the cockatoo's voice to the band a bird's syrinx and
 		// tongue give an imitation, with a nasal peak near 2.3 kHz.
-		SynthDef(\parrot_mix, {
+		SynthDef(\cockatoo_mix, {
 			var teacher = In.ar(\tin.ir(0)) * \tamp.kr(0.8).lag(0.1);
 			var v = In.ar(\vin.ir(0));
 			var b = \beak.kr(0.35).lag(0.1), pitch = \pitch.kr(0).lag(0.05);
@@ -150,7 +150,7 @@ Engine_Parrot : CroneEngine {
 		// ---------------------------------------------------------- the teachers
 
 		// a whistler: a sine with the breath around it, gliding between notes
-		SynthDef(\parrot_whistle, {
+		SynthDef(\cockatoo_whistle, {
 			var f = Lag.kr(\freq.kr(1500), \glide.kr(0.04));
 			var a = Lag.kr(\amp.kr(0), 0.02);
 			var vib = SinOsc.kr(5.2 + LFNoise1.kr(0.5), 0, \vib.kr(0).lag(0.25));
@@ -163,7 +163,7 @@ Engine_Parrot : CroneEngine {
 
 		// a piano: two strings a key, stiff (their partials a little sharp),
 		// struck an eighth of the way along, the upper partials dying sooner
-		SynthDef(\parrot_piano, {
+		SynthDef(\cockatoo_piano, {
 			var freq = \freq.ir(440), vel = \vel.ir(0.7), dur = \dur.ir(0.5);
 			var t60 = (7 * ((261.6 / freq) ** 0.55)).clip(0.8, 12);
 			var tilt = 1.1 + (1.1 * (1 - vel));
@@ -179,7 +179,7 @@ Engine_Parrot : CroneEngine {
 			Out.ar(\out.ir(0), (sig + thump) * damper * vel * 0.36);
 		}).add;
 
-		SynthDef(\parrot_drum, {
+		SynthDef(\cockatoo_drum, {
 			var buf = \buf.ir(0);
 			var sig = PlayBuf.ar(1, buf, BufRateScale.ir(buf) * \rate.ir(1), doneAction: 2);
 			Out.ar(\out.ir(0), sig * \amp.ir(0.5));
@@ -187,7 +187,7 @@ Engine_Parrot : CroneEngine {
 
 		// the house. An old telephone: a clapper between two small bells,
 		// twenty strokes a second, ring-ring
-		SynthDef(\parrot_phone, {
+		SynthDef(\cockatoo_phone, {
 			var on = EnvGen.ar(Env([0, 1, 1, 0, 0, 1, 1, 0], [0.005, 0.39, 0.005, 0.2, 0.005, 0.39, 0.005]));
 			var a = Klank.ar(`[[1, 2.32, 4.25, 6.63] * 1180, [1, 0.6, 0.35, 0.2], [0.35, 0.2, 0.12, 0.08]], Impulse.ar(20, 0) * on);
 			var b = Klank.ar(`[[1, 2.32, 4.25, 6.63] * 1235, [1, 0.6, 0.35, 0.2], [0.35, 0.2, 0.12, 0.08]], Impulse.ar(20, 0.5) * on);
@@ -196,7 +196,7 @@ Engine_Parrot : CroneEngine {
 		}).add;
 
 		// a doorbell: two chime bars, ding then dong (a free bar's modes)
-		SynthDef(\parrot_doorbell, {
+		SynthDef(\cockatoo_doorbell, {
 			var ex = LPF.ar(Impulse.ar(0), 6000) * 0.3;
 			var bar = { arg x, f; Klank.ar(`[[1, 2.756, 5.404, 8.933] * f, [1, 0.35, 0.15, 0.06], [2.4, 1.0, 0.45, 0.2]], x) };
 			var sig = bar.(ex, 659.3) + bar.(DelayN.ar(ex, 0.6, 0.55), 523.3);
@@ -205,7 +205,7 @@ Engine_Parrot : CroneEngine {
 		}).add;
 
 		// a microwave's three beeps
-		SynthDef(\parrot_beep, {
+		SynthDef(\cockatoo_beep, {
 			var g = EnvGen.ar(Env([0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0],
 				[0.003, 0.26, 0.003, 0.22, 0.003, 0.26, 0.003, 0.22, 0.003, 0.26, 0.003]), doneAction: 2);
 			var f = \x.ir(2000);
@@ -214,7 +214,7 @@ Engine_Parrot : CroneEngine {
 		}).add;
 
 		// a kettle coming to the boil: its whistle rises, a second one joins
-		SynthDef(\parrot_kettle, {
+		SynthDef(\cockatoo_kettle, {
 			var t = Line.kr(0, 1, 3, doneAction: 2);
 			var f = (1100 + (700 * t.sqrt)) * (1 + (LFNoise2.kr(14) * 0.006));
 			var a = EnvGen.kr(Env([0, 0.3, 1, 1, 0], [0.5, 1.0, 1.3, 0.2]));
@@ -224,7 +224,7 @@ Engine_Parrot : CroneEngine {
 		}).add;
 
 		// a door on a dry hinge: stick and slip through the wood
-		SynthDef(\parrot_door, {
+		SynthDef(\cockatoo_door, {
 			var dur = \x.ir(1.6);
 			var t = Line.kr(0, 1, dur, doneAction: 2);
 			var rate = (70 + (130 * (t * pi).sin)) * (1 + (LFNoise1.kr(9) * 0.15));
@@ -242,16 +242,16 @@ Engine_Parrot : CroneEngine {
 		s.sync;
 		nxt.fill(0, slots, -1);
 		s.sync;
-		core = Synth.after(grpS, \parrot_core, [\frames, frames, \store, frames / sr, \slotframes, frames / slots,
+		core = Synth.after(grpS, \cockatoo_core, [\frames, frames, \store, frames / sr, \slotframes, frames / slots,
 			\mem, mem, \echo, echo, \imap, imap, \occ, occ, \nxt, nxt,
 			\tin, teachBus, \cin, ctlBus, \vout, voiceBus]);
-		mix = Synth.after(core, \parrot_mix, [\tin, teachBus, \vin, voiceBus, \out, context.out_b]);
+		mix = Synth.after(core, \cockatoo_mix, [\tin, teachBus, \vin, voiceBus, \out, context.out_b]);
 		s.sync;
 
 		polls = [\in_amp, \voice_amp, \head, \echo].collect({ arg name; this.addPoll(name, periodic: false) });
 		osc = OSCFunc({ arg msg;
 			4.do({ arg i; polls[i].update(msg[3 + i]) });
-		}, '/parrot/state');
+		}, '/cockatoo/state');
 
 		this.addCommand("lesson", "f", { arg msg;
 			core.set(\jumpto, (msg[1] * sr).round.clip(0, frames - 1), \t_jump, 1, \teach, 1);
@@ -267,7 +267,7 @@ Engine_Parrot : CroneEngine {
 
 		this.addCommand("say", "iffffff", { arg msg;
 			var b = (msg[1] == 1).if({ echo }, { mem });
-			Synth.tail(grpS, \parrot_say, [\buf, b, \pos, msg[2], \span, msg[3], \tempo, msg[4],
+			Synth.tail(grpS, \cockatoo_say, [\buf, b, \pos, msg[2], \span, msg[3], \tempo, msg[4],
 				\amp, msg[5], \wob, msg[6], \transpose, msg[7], \out, ctlBus]);
 		});
 		this.addCommand("focus", "ff", { arg msg; core.set(\ffrom, msg[1], \flen, msg[2]) });
@@ -298,7 +298,7 @@ Engine_Parrot : CroneEngine {
 
 		this.addCommand("whistle", "ffff", { arg msg;
 			if (whistler.isNil) {
-				whistler = Synth.head(grpT, \parrot_whistle, [\out, teachBus, \freq, msg[1], \amp, msg[2],
+				whistler = Synth.head(grpT, \cockatoo_whistle, [\out, teachBus, \freq, msg[1], \amp, msg[2],
 					\glide, msg[3], \vib, msg[4]]);
 			} {
 				whistler.set(\freq, msg[1], \amp, msg[2], \glide, msg[3], \vib, msg[4]);
@@ -308,21 +308,21 @@ Engine_Parrot : CroneEngine {
 			if (whistler.notNil) { whistler.set(\gate, 0); whistler = nil };
 		});
 		this.addCommand("piano", "fff", { arg msg;
-			Synth.head(grpT, \parrot_piano, [\out, teachBus, \freq, msg[1], \vel, msg[2], \dur, msg[3]]);
+			Synth.head(grpT, \cockatoo_piano, [\out, teachBus, \freq, msg[1], \vel, msg[2], \dur, msg[3]]);
 		});
 		this.addCommand("drum", "if", { arg msg;
 			var b = kit[(msg[1].asInteger - 1).clip(0, kit.size - 1)];
-			Synth.head(grpT, \parrot_drum, [\out, teachBus, \buf, b, \amp, msg[2] * 0.42]);
+			Synth.head(grpT, \cockatoo_drum, [\out, teachBus, \buf, b, \amp, msg[2] * 0.42]);
 		});
 		this.addCommand("house", "if", { arg msg;
-			var def = [\parrot_phone, \parrot_doorbell, \parrot_beep, \parrot_kettle, \parrot_door][(msg[1].asInteger - 1).clip(0, 4)];
+			var def = [\cockatoo_phone, \cockatoo_doorbell, \cockatoo_beep, \cockatoo_kettle, \cockatoo_door][(msg[1].asInteger - 1).clip(0, 4)];
 			Synth.head(grpT, def, [\out, teachBus, \x, msg[2]]);
 		});
 
 		this.addCommand("beak", "f", { arg msg; mix.set(\beak, msg[1]) });
 		this.addCommand("pitch", "f", { arg msg; mix.set(\pitch, msg[1]) });
 		this.addCommand("teacher_level", "f", { arg msg; mix.set(\tamp, msg[1]) });
-		this.addCommand("parrot_level", "f", { arg msg; mix.set(\vamp, msg[1]) });
+		this.addCommand("cockatoo_level", "f", { arg msg; mix.set(\vamp, msg[1]) });
 		this.addCommand("room", "f", { arg msg; mix.set(\room, msg[1]) });
 		this.addCommand("level", "f", { arg msg; mix.set(\level, msg[1]) });
 	}

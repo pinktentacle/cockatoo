@@ -1,4 +1,4 @@
--- the parrot's memory: sixteen seconds of tape, as the script sees it.
+-- the cockatoo's memory: sixteen seconds of tape, as the script sees it.
 --
 -- The engine's head reports where it is twenty times a second, with how
 -- loud the teacher is; so the tape is kept here as 320 slots of a

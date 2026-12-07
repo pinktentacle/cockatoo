@@ -1,4 +1,4 @@
--- the teachers: who plays to the parrot, and what they play.
+-- the teachers: who plays to the cockatoo, and what they play.
 --
 -- A phrase is a list of { time, engine command, args... } and its length.
 -- Each comes from a seed, so "the same again" plays the same phrase.

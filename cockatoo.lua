@@ -1,4 +1,4 @@
--- parrot
+-- cockatoo
 -- it learns what it hears
 -- and sews it back together
 --
@@ -15,7 +15,7 @@
 -- grid: teachers, its tape
 -- midi: its words on the keys
 
-engine.name = "Parrot"
+engine.name = "Cockatoo"
 
 local Lay = include("lib/layout")
 local T = include("lib/teachers")
@@ -24,7 +24,7 @@ local M = include("lib/memory")
 local g = grid.connect()
 local m_in
 
-local DATA = _path.data .. "parrot/"
+local DATA = _path.data .. "cockatoo/"
 local ECHO = 8              -- seconds of the teacher the engine keeps, to answer
 local PAGES = { "room", "memory" }
 -- Concat2's weights for its four features (zero crossings, loudness,
@@ -49,7 +49,7 @@ local lesson_on = nil       -- the lesson being written
 local lesson_by_key = false -- the microphone's lesson lasts while K2 is held
 local together = false
 local together_gen = 0
-local speaking = nil        -- the stretch the parrot follows now
+local speaking = nil        -- the stretch the cockatoo follows now
 local talk_gen = 0
 local talk_until = 0
 local next_chatter = 0
@@ -579,7 +579,7 @@ local function draw_voice(now)
   end
 end
 
--- what the teacher plays, going over to the parrot
+-- what the teacher plays, going over to the cockatoo
 local function spawn_particles(now)
   if not (lesson_on or together) or in_amp < 0.01 then return end
   if math.random() > math.min(1, in_amp * 10) then return end
@@ -936,7 +936,7 @@ end
 local function add_params()
   local names = {}
   for i, t in ipairs(T.LIST) do names[i] = t.long end
-  params:add_separator("parrot", "the parrot")
+  params:add_separator("cockatoo", "the cockatoo")
   params:add_option("teacher", "the teacher", names, 2)
   params:set_action("teacher", function(v)
     if not ready then return end
@@ -963,7 +963,7 @@ local function add_params()
   params:add_trigger("forget", "forget everything")
   params:set_action("forget", function() if ready then forget_all() end end)
 
-  params:add_separator("parrot_sound", "the sound")
+  params:add_separator("cockatoo_sound", "the sound")
   params:add_control("beak", "its beak", controlspec.new(0, 1, "lin", 0.01, 0.35))
   params:set_action("beak", function(v) engine.beak(v) end)
   params:add_number("pitch", "its pitch (semitones)", -12, 12, 0)
@@ -972,14 +972,14 @@ local function add_params()
   params:set_action("mic_gain", function(v) engine.micgain(v) end)
   params:add_control("teacher_level", "the teacher", controlspec.new(0, 1.5, "lin", 0.01, 0.8))
   params:set_action("teacher_level", function(v) engine.teacher_level(v) end)
-  params:add_control("parrot_level", "the parrot", controlspec.new(0, 1.5, "lin", 0.01, 0.9))
-  params:set_action("parrot_level", function(v) engine.parrot_level(v) end)
+  params:add_control("cockatoo_level", "the cockatoo", controlspec.new(0, 1.5, "lin", 0.01, 0.9))
+  params:set_action("cockatoo_level", function(v) engine.cockatoo_level(v) end)
   params:add_control("room", "the room", controlspec.new(0, 1, "lin", 0.01, 0.2))
   params:set_action("room", function(v) engine.room(v) end)
   params:add_control("level", "level", controlspec.new(0, 1.5, "lin", 0.01, 1))
   params:set_action("level", function(v) engine.level(v) end)
 
-  params:add_separator("parrot_midi", "midi")
+  params:add_separator("cockatoo_midi", "midi")
   params:add_number("midi_in", "midi in", 1, 16, 1)
   params:set_action("midi_in", function(v)
     m_in = midi.connect(v)

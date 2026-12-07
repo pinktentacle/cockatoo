@@ -1,5 +1,5 @@
--- where the room's teacher, perch and parrot are:
--- written by tools/parrot/scene.py with img/*.png, do not edit
+-- where the room's teacher, perch and cockatoo are:
+-- written by tools/cockatoo/scene.py with img/*.png, do not edit
 
 return {
   bird = { beak_x = 76, beak_y = 19, bx = 75, by = 7, hx = 71, hy = 2 },
