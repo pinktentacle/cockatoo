@@ -104,8 +104,11 @@ Engine_Cockatoo : CroneEngine {
 			guide = In.ar(\cin.ir(0)) + (src * \along.kr(0).lag(0.05));
 			voice = Concat2.ar(guide, feed, store, seekstart, seekdur, \mlen.kr(0.06), 0,
 				\zcrw.kr(150), \lmsw.kr(1), \scw.kr(8), \stw.kr(0.5), \rand.kr(0), \thresh.kr(0.004));
+			// (Amplitude.kr on an audio input runs its times 64 times too fast;
+			// the teacher's level falls fast, for the words to part where it
+			// falls quiet for a fifth of a second)
 			SendReply.kr(Impulse.kr(20), '/cockatoo/state', [
-				Amplitude.kr(src, 0.005, 0.12), Amplitude.kr(voice, 0.005, 0.1),
+				A2K.kr(Amplitude.ar(src, 0.002, 0.01)), A2K.kr(Amplitude.ar(voice, 0.005, 0.1)),
 				A2K.kr(p) / sr, A2K.kr(e) / sr]);
 			Out.ar(\vout.ir(0), voice);
 		}).add;
