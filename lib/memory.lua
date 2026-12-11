@@ -19,7 +19,7 @@ function M.clear()
     M.id[i] = 0
     M.amp[i] = 0
   end
-  M.lessons = {}   -- by id: { id, who, label, tune, born, peak, at }
+  M.lessons = {}   -- by id: { id, who, label, tune, born, peak, room, at }
   M.order = {}     -- their ids, oldest first
   M.head = 1       -- the slot the next lesson starts at
   M.next = 1
@@ -36,7 +36,7 @@ function M.at(i, k) return (i - 1 + k) % M.N + 1 end
 -- a lesson begins at the head
 function M.begin(who, label, tune)
   local L = { id = M.next, who = who, label = label, tune = tune or ("once" .. M.next),
-              born = util.time(), t0 = util.time(), at = M.head, peak = 0 }
+              born = util.time(), t0 = util.time(), at = M.head, peak = 0, room = 0 }
   M.next = M.next + 1
   M.lessons[L.id] = L
   M.order[#M.order + 1] = L.id
@@ -45,8 +45,10 @@ end
 
 -- the head reported at sec with the teacher's loudness: only where the
 -- head can be since the lesson began (a report sent before the head
--- jumped is not)
-function M.write(L, sec, amp)
+-- jumped is not). room: the room under the microphone (0 for the other
+-- teachers); the lesson keeps the loudest, to tell its sounds from it
+function M.write(L, sec, amp, room)
+  if room and room > (L.room or 0) then L.room = room end
   local i = M.slot(sec)
   local span = fwd(L.at, i)
   if span > (util.time() - L.t0) * M.RATE + 4 then return end
@@ -119,11 +121,12 @@ function M.run_of(slot)
 end
 
 -- its words: the loud stretches, apart where it falls quiet for a fifth
--- of a second; a slot before each for the attack and two after for the ring
+-- of a second (or back to the room's noise, from the microphone); a slot
+-- before each for the attack and two after for the ring
 function M.words(id)
   local L = M.lessons[id]
   if not L then return {} end
-  local th = math.max(0.012, 0.18 * L.peak)
+  local th = math.max(0.012, 0.18 * L.peak, 3 * (L.room or 0))
   local words = {}
   for _, run in ipairs(M.runs(id)) do
     local w, quiet = nil, 0
@@ -188,7 +191,8 @@ function M.state()
   local lessons = {}
   for _, id in ipairs(M.order) do
     local L = M.lessons[id]
-    lessons[#lessons + 1] = { id = L.id, who = L.who, label = L.label, tune = L.tune, peak = L.peak, at = L.at }
+    lessons[#lessons + 1] = { id = L.id, who = L.who, label = L.label, tune = L.tune, peak = L.peak,
+                              room = L.room, at = L.at }
   end
   local amp = {}
   for i = 1, M.N do amp[i] = math.floor(M.amp[i] * 10000 + 0.5) / 10000 end
@@ -204,7 +208,7 @@ function M.restore(s)
   end
   for _, l in ipairs(s.lessons or {}) do
     M.lessons[l.id] = { id = l.id, who = l.who, label = l.label, tune = l.tune, peak = l.peak or 0,
-                        at = l.at or 1, born = 0, t0 = 0 }
+                        room = tonumber(l.room) or 0, at = l.at or 1, born = 0, t0 = 0 }
     M.order[#M.order + 1] = l.id
   end
   M.head = s.head or 1

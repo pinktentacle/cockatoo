@@ -20,12 +20,43 @@
 // So the store is always the memory, and a lesson can be recited as soon
 // as it ends.
 //
+// THE MICROPHONE IS BROUGHT UP. A phone's microphone, with no gain control
+// of its own, taught lessons far quieter than the demo teachers', mostly
+// under Concat2's threshold (`thresh`, 0.004 on its loudness feature,
+// log10(1 + 9 * peak^2): a frame whose peak is under -30 dBFS is neither
+// matched nor played), so the cockatoo learnt little from it. So the
+// microphone, and only it, is levelled before it goes anywhere: into the
+// memory, the echo, the guide when it sings along, and the level the
+// script reads. The gain is the largest that keeps the room's floor at
+// -46 dBFS or under (so that its noise stays under the threshold, and the
+// silences between the teacher's sounds stay silent in the cockatoo's
+// voice) and the teacher's slow level at 0.15 or under (meant to bring
+// its peaks near the demo teachers'), by 30 dB at most and never down.
+// The floor is the level's low: it falls at once, rises 6 dB a second but
+// not while something stands 12 dB out of it (unless that lasts three
+// seconds: then it is the room), and it is held during a lesson, so the
+// room does not move the gain under a lesson. The teacher's level follows
+// a louder sound at once (it is read slowly enough that a tap on the
+// phone counts for little) and comes down, in some three seconds, only
+// while the teacher plays into the microphone: in a silence nothing
+// rises, so the room's noise is never pumped up, and whatever the gain
+// does, the room stays under its -46 dBFS. A peak the gain did not expect
+// is rounded off (softclip: straight up to -6 dBFS). The memory is
+// levelled as it is written, not after the lesson: Concat2's store is fed
+// from it while the lesson is taught, and the lesson can be said at once;
+// the echo and the live guide need the same gain anyway. The threshold
+// and the weight of loudness are left as they were: the microphone's
+// lessons now lie where the demo teachers' do, and so does its live
+// sound, the guide when it sings along. The script tells the teacher from
+// the room with in_floor, the room as it goes into the memory. The demo
+// teachers do not go through any of this.
+//
 //   lesson(pos)                    the head goes to pos (s) and the cockatoo listens
 //   occ(map)                       which of the 320 slots of a twentieth of a second hold a lesson
 //                                  ("0"/"1" each): the head goes round only those
 //   teach(on)                      0: it stops listening
 //   along(x)                       the teacher as the guide (0..1): it sings along
-//   mic(on), micgain(x)            the microphone is the teacher
+//   mic(on), micgain(x)            the microphone is the teacher (micgain: before it is levelled)
 //   match(len, rand)               how long each piece plays; how much chance in the choice
 //   weights(zcr, loud, bright, tilt)
 //   focus(from, len)               Concat2 looks only there (s), or everywhere (len 0)
@@ -40,12 +71,17 @@
 //   house(kind, x)                 1 the telephone 2 the doorbell 3 the microwave 4 the kettle 5 the door
 //   beak(x), pitch(semitones), teacher_level(x), cockatoo_level(x), room(x), level(x)
 //
-//   polls: in_amp, voice_amp, head (s), echo (s), sent together 20 times a second
+//   polls: in_amp, voice_amp, head (s), echo (s), in_floor, sent together 20 times a second
+//   (in_floor: the room's floor under the microphone as it goes into the memory, 0 when
+//   the microphone is off; /cockatoo/state carries after them the microphone's gain)
 
 Engine_Cockatoo : CroneEngine {
 	classvar <seconds = 16, <echoSeconds = 8;
 	classvar <slots = 320;
-	var mem, echo, imap, occ, nxt, kit, teachBus, ctlBus, voiceBus, grp, grpT, grpS, core, mix, whistler, osc, polls, frames, sr;
+	// the microphone's levelling: the room's floor brought to -46 dBFS at
+	// most, the teacher's slow level to 0.15 at most, by 30 dB at most
+	classvar <roomLevel = 0.005, <teachLevel = 0.15, <maxLift = 31.6;
+	var <mem, echo, imap, occ, nxt, kit, teachBus, ctlBus, voiceBus, grp, grpT, grpS, core, mix, whistler, osc, polls, frames, sr;
 
 	*new { arg context, doneCallback;
 		^super.new(context, doneCallback);
@@ -71,13 +107,39 @@ Engine_Cockatoo : CroneEngine {
 		SynthDef(\cockatoo_core, {
 			var n = \frames.ir(768000), store = \store.ir(16), sf = \slotframes.ir(2400);
 			var mem = \mem.ir(0), imap = \imap.ir(0), sr = SampleRate.ir;
-			var src = In.ar(\tin.ir(0)) + (SoundIn.ar(0) * \micgain.kr(2).lag(0.1) * \mic.kr(0).lag(0.05));
 			var teachNow = \teach.kr(0);
 			var teach = teachNow.lag(0.008);
+			// a control block ago: where the head was, and the room's floor
+			var fb = LocalIn.kr(2);
+			// THE MICROPHONE, LEVELLED (see the header). It is heard all the
+			// time, so its room is known before a lesson; its gain is used
+			// only while it is the teacher. Its level is read slowly (a tap
+			// on the phone counts for little, a syllable fully).
+			var mic = SoundIn.ar(0) * \micgain.kr(2).lag(0.1);
+			var on = \mic.kr(0);
+			var micOn = on.lag(0.05);
+			var lvl = A2K.kr(Amplitude.ar(mic, 0.1, 0.5)).max(1e-6);
+			// something stands out of the room, and for how long
+			var plays = lvl > (fb[1] * 4);
+			var held = Sweep.kr(1 - plays, plays);
+			// the room's floor, in dB: it falls at once, rises 6 dB a second
+			// while nothing stands out of it (or something has for three
+			// seconds: then it is the room); held during a lesson. It starts
+			// at -60 dBFS, a phone in a quiet room.
+			var still = 1 - teachNow;
+			var room = Slew.kr(Select.kr(Sweep.kr(0, 1) < 0.5, [lvl.ampdb.max(-80), -60]),
+				6 * still * (plays < 1).max(held > 3), 100 * still).dbamp;
+			// the teacher's level: up at once, down (in some three seconds)
+			// only while it plays into the microphone, held otherwise
+			var top = PeakFollower.kr(lvl * on, Select.kr(on * plays, [1, (-1 / (3 * ControlRate.ir)).exp]));
+			// the gain: the room under roomLevel, the teacher under teachLevel,
+			// never down; it falls fast (a louder teacher) and rises gently
+			var lift = LagUD.kr((roomLevel / room).min(teachLevel / top.max(1e-6)).clip(1, maxLift), 0.3, 0.03);
+			var src = In.ar(\tin.ir(0)) + ((mic * lift).softclip * micOn);
 			// the head goes round the memory but only over what it holds, so
 			// that all of it is in Concat2's store; a lesson moves it first to
 			// where the lesson is to be written
-			var was = LocalIn.kr(1);
+			var was = fb[0];
 			var slot = (was / sf).floor;
 			var occ = BufRd.kr(1, \occ.ir(0), slot, 1, 1);
 			var nxt = BufRd.kr(1, \nxt.ir(0), slot, 1, 1);
@@ -91,7 +153,7 @@ Engine_Cockatoo : CroneEngine {
 			var feed = (old * (1 - teach)) + (src * teach);
 			var e = Phasor.ar(0, 1, 0, BufFrames.ir(\echo.ir(0)));
 			var flen = \flen.kr(0), sa, ago, seekstart, seekdur, guide, voice;
-			LocalOut.kr(A2K.kr(p));
+			LocalOut.kr([A2K.kr(p), room]);
 			BufWr.ar(feed, mem, p, 1);
 			BufWr.ar(src, \echo.ir(0), e, 1);
 			// for each frame of the memory, where it last went into the store
@@ -106,10 +168,13 @@ Engine_Cockatoo : CroneEngine {
 				\zcrw.kr(150), \lmsw.kr(1), \scw.kr(8), \stw.kr(0.5), \rand.kr(0), \thresh.kr(0.004));
 			// (Amplitude.kr on an audio input runs its times 64 times too fast;
 			// the teacher's level falls fast, for the words to part where it
-			// falls quiet for a fifth of a second)
+			// falls quiet for a fifth of a second). Then the room as it goes
+			// into the memory (0 when the microphone is off: the script hears
+			// the teacher only where it stands out of it) and the microphone's
+			// gain.
 			SendReply.kr(Impulse.kr(20), '/cockatoo/state', [
 				A2K.kr(Amplitude.ar(src, 0.002, 0.01)), A2K.kr(Amplitude.ar(voice, 0.005, 0.1)),
-				A2K.kr(p) / sr, A2K.kr(e) / sr]);
+				A2K.kr(p) / sr, A2K.kr(e) / sr, room * lift * micOn, lift]);
 			Out.ar(\vout.ir(0), voice);
 		}).add;
 
@@ -251,9 +316,9 @@ Engine_Cockatoo : CroneEngine {
 		mix = Synth.after(core, \cockatoo_mix, [\tin, teachBus, \vin, voiceBus, \out, context.out_b]);
 		s.sync;
 
-		polls = [\in_amp, \voice_amp, \head, \echo].collect({ arg name; this.addPoll(name, periodic: false) });
+		polls = [\in_amp, \voice_amp, \head, \echo, \in_floor].collect({ arg name; this.addPoll(name, periodic: false) });
 		osc = OSCFunc({ arg msg;
-			4.do({ arg i; polls[i].update(msg[3 + i]) });
+			polls.size.do({ arg i; polls[i].update(msg[3 + i]) });
 		}, '/cockatoo/state');
 
 		this.addCommand("lesson", "f", { arg msg;

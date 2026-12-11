@@ -29,7 +29,11 @@ carry over.
 To teach it with your voice or an instrument, it needs the audio input:
 on norns, plug in; in norns-js, turn the input on (the gear, or the
 *turn the input on* button the page shows) and let the browser use the
-microphone.
+microphone. A quiet microphone (a phone's has no gain control of its
+own) is brought up before the cockatoo hears it, by 30 dB at most: the
+room kept low, the loudest of a lesson under the demo teachers' level.
+A synthetic voice at -45 dBFS in a -65 dBFS room is learnt at -12 dBFS
+at its peak (-30 before), the whistler at -10.
 
 ## Play
 

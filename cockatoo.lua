@@ -20,6 +20,29 @@ engine.name = "Cockatoo"
 local Lay = include("lib/layout")
 local T = include("lib/teachers")
 local M = include("lib/memory")
+local Splash = include("lib/splash")
+local splash_t0 = nil      -- the opening plays until splash_t0 + Splash.DUR, or a key
+
+local function splashing()
+  return splash_t0 ~= nil and util.time() < splash_t0 + Splash.DUR
+end
+local function skip_splash()
+  if splashing() then splash_t0 = nil; return true end
+  return false
+end
+
+-- a press that skipped the opening is held: its release does nothing
+-- either (K2's, or the grid's lesson key, would end a lesson)
+local swallowed = {}
+local function swallow(id, z)
+  if z == 1 then
+    swallowed[id] = skip_splash() or nil
+    return swallowed[id] == true
+  end
+  local was = swallowed[id]
+  swallowed[id] = nil
+  return was == true
+end
 
 local g = grid.connect()
 local m_in
@@ -45,6 +68,9 @@ local msg, msg_until = nil, 0
 local gauge, gauge_until = nil, 0
 
 local in_amp, voice_amp, echo_sec, echo_t = 0, 0, 0, 0
+-- the room under the microphone, as the engine levels it into the memory
+-- (0 when the microphone is off): the teacher is heard where it stands out
+local in_floor = 0
 local lesson_on = nil       -- the lesson being written
 local lesson_by_key = false -- the microphone's lesson lasts while K2 is held
 local together = false
@@ -354,7 +380,8 @@ local function lesson_end()
   lesson_on = nil
   lesson_by_key = false
   M.finish(L)
-  if M.lessons[L.id] and L.peak < 0.008 then M.erase(L.id, engine.erase) end
+  -- it heard something only if the teacher stood out of the room (12 dB)
+  if M.lessons[L.id] and L.peak < math.max(0.008, 4 * (L.room or 0)) then M.erase(L.id, engine.erase) end
   send_occ()
   engine.teach(0)
   if not together then engine.mic(0) end
@@ -452,7 +479,7 @@ local function mic_turns()
   end
   local now = util.time()
   if speaking or now < talk_until + 0.5 then return end
-  if in_amp > 0.02 then
+  if in_amp > math.max(0.02, 3 * in_floor) then
     if not mic_phrase then mic_phrase = { start = (echo_sec - 0.15) % ECHO, t0 = now } end
     mic_phrase.last = now
   elseif mic_phrase and now - mic_phrase.last > 0.6 then
@@ -581,7 +608,7 @@ end
 
 -- what the teacher plays, going over to the cockatoo
 local function spawn_particles(now)
-  if not (lesson_on or together) or in_amp < 0.01 then return end
+  if not (lesson_on or together) or in_amp < math.max(0.01, 3 * in_floor) then return end
   if math.random() > math.min(1, in_amp * 10) then return end
   local tk = params:get("teacher")
   local x0 = Lay.teacher.x + ((tk == 1) and 14 or 22)
@@ -757,6 +784,11 @@ local function draw_msg(now)
 end
 
 function redraw()
+  if splashing() then
+    Splash.draw(util.time() - splash_t0)
+    screen.update()
+    return
+  end
   screen.clear()
   screen.aa(0)
   screen.font_face(1)
@@ -781,6 +813,19 @@ end
 local function grid_redraw()
   if not g or not g.device then return end
   g:all(0)
+  if splashing() then
+    -- the opening: a head writes the tape rows softly, then it all fades
+    local t = util.time() - splash_t0
+    local fade = util.clamp(Splash.DUR - t, 0, 1)
+    local head = t * 30
+    for c = 0, math.min(63, math.floor(head)) do
+      local w = 0.5 + 0.5 * math.sin(c * 1.3 + math.sin(c * 0.37) * 2)
+      local l = 1 + 4 * w * w + 3 * math.max(0, 1 - (head - c) / 3)
+      g:led(c % 16 + 1, 3 + c // 16, math.floor(l * fade))
+    end
+    g:refresh()
+    return
+  end
   local tk = params:get("teacher")
   for i = 1, #T.LIST do g:led(i, 1, (i == tk) and 12 or 3) end
   g:led(7, 1, lesson_on and 15 or 6)
@@ -812,6 +857,7 @@ local function grid_redraw()
 end
 
 local function grid_key(x, y, z)
+  if swallow("g" .. x .. "," .. y, z) then return end
   if y == 1 then
     if x <= #T.LIST and z == 1 then
       params:set("teacher", x)
@@ -861,6 +907,7 @@ end
 -- controls
 
 function enc(n, d)
+  if skip_splash() then return end
   if k1 and n == 1 then
     page = util.clamp(page + d, 1, #PAGES)
     return
@@ -887,6 +934,7 @@ function key(n, z)
     k1 = z == 1
     return
   end
+  if swallow("k" .. n, z) then return end
   if page == 2 then
     if z == 0 then return end
     if n == 2 then
@@ -995,11 +1043,14 @@ local function start_polls()
   end
   on("in_amp", function(v) in_amp = v end)
   on("voice_amp", function(v) voice_amp = v end)
-  on("head", function(v) if lesson_on then M.write(lesson_on, v, in_amp) end end)
+  on("head", function(v)
+    if lesson_on then M.write(lesson_on, v, in_amp, (teacher().key == "mic") and in_floor or 0) end
+  end)
   on("echo", function(v)
     echo_sec, echo_t = v, util.time()
     mic_turns()
   end)
+  on("in_floor", function(v) in_floor = v end)
 end
 
 local function life()
@@ -1016,6 +1067,7 @@ local function life()
 end
 
 function init()
+  splash_t0 = util.time()
   M.clear()
   add_params()
   util.make_dir(DATA)
@@ -1038,7 +1090,7 @@ function init()
   ready = true
   clock.run(dispatcher)
   clock.run(life)
-  say((#M.order > 0) and "it remembers" or "K2: teach it something", 3)
+  say((#M.order > 0) and "it remembers" or "K2: teach it something", Splash.DUR + 3)
 end
 
 function cleanup()
