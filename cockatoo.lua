@@ -45,6 +45,11 @@ local function swallow(id, z)
 end
 
 local g = grid.connect()
+-- the grid's keys across and down: 8 x 8, 16 x 8 or 16 x 16
+local function grid_size()
+  local c, r = g.cols or 0, g.rows or 0
+  return c > 0 and math.min(c, 16) or 16, r > 0 and math.min(r, 16) or 8
+end
 local m_in
 
 local DATA = _path.data .. "cockatoo/"
@@ -806,76 +811,102 @@ function redraw()
 end
 
 -- ------------------------------------------------------------------------
--- the grid: the teachers, a lesson, together, talk and repeat on the top
--- row; its tape on rows 3 to 6 (press: it says what lies there); how much
--- it talks on row 7, faithful to fanciful on row 8
+-- the grid: the teachers, a lesson, together, talk and repeat on top; its
+-- tape (press: it says what lies there); then how much it talks, and
+-- faithful to fanciful
+
+-- by the number of keys: where each one is, the tape's first row and its
+-- slots a key, the rows of the two scales
+local LAYOUT = {
+  [64] = { lesson = { 1, 2 }, together = { 3, 2 }, talk = { 5, 2 }, again = { 7, 2 },
+    tape = 3, slots = 10, debit = 7, fidelity = 8 },
+  [128] = { lesson = { 7, 1 }, together = { 9, 1 }, talk = { 11, 1 }, again = { 13, 1 },
+    tape = 3, slots = 5, debit = 7, fidelity = 8 },
+  [256] = { lesson = { 7, 1 }, together = { 9, 1 }, talk = { 11, 1 }, again = { 13, 1 },
+    tape = 3, slots = 2, debit = 15, fidelity = 16 },
+}
+
+local function grid_layout()
+  local cols, rows = grid_size()
+  return LAYOUT[cols < 16 and 64 or (rows > 8 and 256 or 128)]
+end
 
 local function grid_redraw()
   if not g or not g.device then return end
   g:all(0)
+  local cols = grid_size()
+  local L = grid_layout()
+  local n = M.N // L.slots
   if splashing() then
     -- the opening: a head writes the tape rows softly, then it all fades
     local t = util.time() - splash_t0
     local fade = util.clamp(Splash.DUR - t, 0, 1)
     local head = t * 30
-    for c = 0, math.min(63, math.floor(head)) do
+    for k = 0, n - 1 do
+      local c = k * 64 / n
+      if c > math.floor(head) then break end
       local w = 0.5 + 0.5 * math.sin(c * 1.3 + math.sin(c * 0.37) * 2)
       local l = 1 + 4 * w * w + 3 * math.max(0, 1 - (head - c) / 3)
-      g:led(c % 16 + 1, 3 + c // 16, math.floor(l * fade))
+      g:led(k % cols + 1, L.tape + k // cols, math.floor(l * fade))
     end
     g:refresh()
     return
   end
+  local function led(k, l) g:led(L[k][1], L[k][2], l) end
   local tk = params:get("teacher")
   for i = 1, #T.LIST do g:led(i, 1, (i == tk) and 12 or 3) end
-  g:led(7, 1, lesson_on and 15 or 6)
-  g:led(9, 1, together and 12 or 4)
-  g:led(11, 1, speaking and 15 or 6)
-  g:led(13, 1, (#M.order > 0) and 5 or 1)
-  for c = 0, 63 do
+  led("lesson", lesson_on and 15 or 6)
+  led("together", together and 12 or 4)
+  led("talk", speaking and 15 or 6)
+  led("again", (#M.order > 0) and 5 or 1)
+  for c = 0, n - 1 do
     local a, id = 0, 0
-    for k = 1, 5 do
-      local i = c * 5 + k
+    for k = 1, L.slots do
+      local i = c * L.slots + k
       if M.amp[i] > a then a, id = M.amp[i], M.id[i] end
     end
-    if id > 0 then g:led(c % 16 + 1, 3 + c // 16, util.clamp(math.floor(2 + a * 40), 2, 10)) end
+    if id > 0 then g:led(c % cols + 1, L.tape + c // cols, util.clamp(math.floor(2 + a * 40), 2, 10)) end
   end
   local cur = cursor_slot(util.time())
   if cur then
-    local c = (cur - 1) // 5
-    g:led(c % 16 + 1, 3 + c // 16, 15)
+    local c = (cur - 1) // L.slots
+    g:led(c % cols + 1, L.tape + c // cols, 15)
   end
-  local d = math.floor(debit() * 15 + 0.5) + 1
-  local f = math.floor(fidelity() * 15 + 0.5) + 1
-  for x = 1, 16 do
-    g:led(x, 7, (x <= d) and 3 or 1)
-    g:led(x, 8, (x <= f) and 3 or 1)
+  local d = math.floor(debit() * (cols - 1) + 0.5) + 1
+  local f = math.floor(fidelity() * (cols - 1) + 0.5) + 1
+  for x = 1, cols do
+    g:led(x, L.debit, (x <= d) and 3 or 1)
+    g:led(x, L.fidelity, (x <= f) and 3 or 1)
   end
-  g:led(d, 7, 12)
-  g:led(f, 8, 12)
+  g:led(d, L.debit, 12)
+  g:led(f, L.fidelity, 12)
   g:refresh()
 end
 
 local function grid_key(x, y, z)
   if swallow("g" .. x .. "," .. y, z) then return end
-  if y == 1 then
-    if x <= #T.LIST and z == 1 then
-      params:set("teacher", x)
-    elseif x == 7 then
-      if z == 1 then lesson_begin() else lesson_release() end
-    elseif x == 9 and z == 1 then
-      set_together(not together)
-    elseif x == 11 and z == 1 then
-      if speaking then hush() else utter() end
-    elseif x == 13 and z == 1 then
-      repeat_last()
-    end
-  elseif y >= 3 and y <= 6 and z == 1 then
-    say_from(((y - 3) * 16 + (x - 1)) * 5 + 1)
-  elseif y == 7 and z == 1 then
-    params:set("debit", math.floor((x - 1) / 15 * 100 + 0.5))
-  elseif y == 8 and z == 1 then
-    params:set("fidelity", math.floor((x - 1) / 15 * 100 + 0.5))
+  local cols = grid_size()
+  local L = grid_layout()
+  local function at(k) return x == L[k][1] and y == L[k][2] end
+  local slot = ((y - L.tape) * cols + (x - 1)) * L.slots + 1
+  if y == 1 and x <= #T.LIST then
+    if z == 1 then params:set("teacher", x) end
+  elseif at("lesson") then
+    if z == 1 then lesson_begin() else lesson_release() end
+  elseif z ~= 1 then
+    return
+  elseif at("together") then
+    set_together(not together)
+  elseif at("talk") then
+    if speaking then hush() else utter() end
+  elseif at("again") then
+    repeat_last()
+  elseif y == L.debit then
+    params:set("debit", math.floor((x - 1) / (cols - 1) * 100 + 0.5))
+  elseif y == L.fidelity then
+    params:set("fidelity", math.floor((x - 1) / (cols - 1) * 100 + 0.5))
+  elseif y >= L.tape and slot <= M.N then
+    say_from(slot)
   end
 end
 

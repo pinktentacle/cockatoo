@@ -124,7 +124,11 @@ lowers it.
 lesson (7, held for the microphone), plays together (9), makes it talk
 (11) or repeat the last (13). Rows 3 to 6 are its tape, 64 steps of a
 quarter of a second, lit by what is there: press one and it says what
-lies there. Row 7 is how much it talks, row 8 faithful to fanciful.
+lies there. Row 7 is how much it talks, row 8 faithful to fanciful. On a
+grid of 64 the second row gives a lesson (1), plays together (3), makes it
+talk (5) or repeat the last (7), and the tape is in 32 steps of half a
+second. On a grid of 256 the tape has ten rows, in steps of a tenth of a
+second, and the two scales are the last two rows.
 
 **MIDI**: each key is one of the words it knows, from C3 up, in the order
 they lie on the tape, louder with the velocity. The mod wheel (CC 1) is
