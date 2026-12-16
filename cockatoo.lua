@@ -69,8 +69,8 @@ local MATCH = {
 local ready = false
 local page = 1
 local k1 = false
-local msg, msg_until = nil, 0
-local gauge, gauge_until = nil, 0
+local msg, msg_until, msg_at = nil, 0, 0
+local gauge, gauge_until, gauge_at = nil, 0, 0
 
 local in_amp, voice_amp, echo_sec, echo_t = 0, 0, 0, 0
 -- the room under the microphone, as the engine levels it into the memory
@@ -94,12 +94,14 @@ local frame = 0
 
 local function say(s, dur)
   msg = s
-  msg_until = util.time() + (dur or 1.6)
+  msg_at = util.time()
+  msg_until = msg_at + (dur or 1.6)
 end
 
 local function show_gauge(left, right, v)
   gauge = { left, right, v }
-  gauge_until = util.time() + 1.4
+  gauge_at = util.time()
+  gauge_until = gauge_at + 1.4
 end
 
 local function teacher() return T.LIST[params:get("teacher")] end
@@ -391,7 +393,7 @@ local function lesson_end()
   engine.teach(0)
   if not together then engine.mic(0) end
   if not M.lessons[L.id] then
-    say(teacher().key == "mic" and "it heard nothing: is the input on?" or "it heard nothing", 2.5)
+    say(teacher().key == "mic" and "it heard nothing: input on?" or "it heard nothing", 2.5)
     return
   end
   last_lesson = L.id
@@ -751,6 +753,8 @@ end
 
 local function draw_gauge(now)
   if not gauge or now > gauge_until then return end
+  -- one place for the two: the last to speak
+  if page == 1 and msg and now <= msg_until and msg_at >= gauge_at then return end
   screen.level(0)
   screen.rect(4, 1, 120, 11)
   screen.fill()
@@ -775,6 +779,7 @@ end
 
 local function draw_msg(now)
   if not msg or now > msg_until then return end
+  if page == 1 and gauge and now <= gauge_until and gauge_at > msg_at then return end
   local w = screen.text_extents(msg)
   local x = 64 - w // 2
   local y = (page == 1) and 9 or 54
