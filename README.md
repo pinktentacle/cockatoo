@@ -1,5 +1,7 @@
 # cockatoo
 
+![the opening](screenshots/opening.png)
+
 A cockatoo on its perch by the window, and a teacher at the little table:
 you at the microphone, a whistler, a piano, a drummer, or the sounds of
 the house (the telephone, the doorbell, the microwave, the kettle, a
@@ -10,10 +12,6 @@ pieces of its memory, more or less faithfully, more or less in another
 order. Play together and it sings along with whatever the teacher plays,
 using the pieces it knows: a drum beat answered with bits of a whistled
 tune, a whistle answered by the piano.
-
-![a lesson: the piano plays, the cockatoo listens](screenshots/lesson.png)
-![it talks: the thread runs from the place on its tape it is following up to its beak](screenshots/talk.png)
-![its memory: each lesson, who taught it, where it has been forgotten](screenshots/memory.png)
 
 ## Install
 
@@ -48,11 +46,23 @@ at its peak (-30 before), the whistler at -10.
 | K1 + K3 | it repeats the last thing it learned, as it heard it |
 | K1 + E1 | page: the room, the memory |
 
+In a lesson (K2), the teacher plays at the table by the window (here the piano) and the cockatoo listens, its crest up.
+
+![a lesson: the piano plays, the cockatoo listens](screenshots/lesson.png)
+
+**The room page** is the first one. It shows the cockatoo on its perch, the teacher at the table by the window, and along the bottom the tape of its memory, a waveform where it has learnt something. On the tape, the mark that blinks is where a lesson is being written; when the cockatoo talks, a bright mark shows the place it is following, and a dotted thread runs from there to its beak.
+
+![it talks: the thread runs from the place on its tape it is following up to its beak](screenshots/talk.png)
+
 **The memory page** shows the tape in four rows of four seconds: each
 lesson with the sign of who taught it and how loud it was, the head where
 the next lesson will go, and the place it is following when it talks.
 E2 chooses a lesson, K3 has it said, K2 forgets it, K1 + K2 twice forgets
 everything.
+
+Here each lesson is a stretch of the tape, in four rows of four seconds, with a small sign above it for who taught it. The selected one is drawn in white, and under the rows are its place in the memory and its name (5/6, the kettle).
+
+![its memory: each lesson, who taught it, where it has been forgotten](screenshots/memory.png)
 
 ## How it plays
 
